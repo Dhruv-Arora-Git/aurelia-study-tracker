@@ -1,0 +1,41 @@
+import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  base: './',
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      manifest: {
+        name: 'Aurelia ATC — Personal Study Command Center',
+        short_name: 'Aurelia ATC',
+        description:
+          'Personal AAI ATC study timer, daily report verification, and cloud-synced analytics.',
+        theme_color: '#07090d',
+        background_color: '#07090d',
+        display: 'standalone',
+        icons: [
+          {
+            src: './icon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any maskable',
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+      },
+    }),
+  ],
+  test: {
+    environment: 'node',
+    globals: true,
+    setupFiles: ['./src/test/setup.ts'],
+  },
+});

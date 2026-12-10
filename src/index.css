@@ -1,0 +1,185 @@
+@import "tailwindcss";
+
+:root {
+  --bg-base: #07090d;
+  --bg-surface: #0d1117;
+  --bg-elevated: #131922;
+  --bg-hover: #19212c;
+  --border-subtle: rgba(148, 163, 184, 0.1);
+  --border-strong: rgba(148, 163, 184, 0.2);
+  --accent: #2ec486;
+  --accent-hover: #42d699;
+  --accent-soft: rgba(46, 196, 134, 0.13);
+  --accent-glow: rgba(46, 196, 134, 0.24);
+  --accent-text: #a7f3d0;
+  --accent-secondary: #2dd4bf;
+  --amber-signal: #e5a93c;
+  --font-display: 'Sora', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+[data-accent="radar"] {
+  --accent: #2ec486;
+  --accent-hover: #42d699;
+  --accent-soft: rgba(46, 196, 134, 0.13);
+  --accent-glow: rgba(46, 196, 134, 0.24);
+  --accent-text: #a7f3d0;
+}
+
+[data-accent="teal"] {
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-soft: rgba(45, 212, 191, 0.14);
+  --accent-glow: rgba(45, 212, 191, 0.24);
+  --accent-text: #99f6e4;
+}
+
+[data-accent="amber"],
+[data-accent="gold"] {
+  --accent: #e5a93c;
+  --accent-hover: #f0bc5e;
+  --accent-soft: rgba(229, 169, 60, 0.14);
+  --accent-glow: rgba(229, 169, 60, 0.24);
+  --accent-text: #fde68a;
+}
+
+[data-accent="violet"] {
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-glow: rgba(56, 189, 248, 0.24);
+  --accent-text: #bae6fd;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-base);
+  color: #f1f5f9;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono-timer {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.16);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.28);
+}
+
+/* Subtle ATC card surface */
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: var(--border-strong);
+}
+
+/* Subtle radar background ring pattern */
+.atc-radar-grid {
+  background-image: radial-gradient(
+    circle at 50% 50%,
+    rgba(46, 196, 134, 0.04) 0%,
+    transparent 65%
+  );
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: page-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes subtle-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+.animate-live-dot {
+  animation: subtle-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes radar-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-radar-sweep {
+  animation: radar-sweep 12s linear infinite;
+}
+
+@keyframes milestone-unlock {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 var(--accent-glow);
+  }
+  50% {
+    box-shadow: 0 0 28px 2px var(--accent-glow);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.animate-milestone-unlock {
+  animation: milestone-unlock 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-enter,
+  .animate-live-dot,
+  .animate-radar-sweep,
+  .animate-milestone-unlock {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
