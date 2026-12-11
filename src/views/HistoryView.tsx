@@ -480,6 +480,41 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </div>
             )}
 
+            {/* Daily Drills summary for selected day */}
+            {selectedReport?.miniTasks &&
+              selectedReport.miniTasks.some((t) => t.completed || t.notes) && (
+                <div>
+                  <h4 className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
+                    Daily Mandatory Drills (
+                    {selectedReport.miniTasks.filter((t) => t.completed).length}
+                    /{selectedReport.miniTasks.length})
+                  </h4>
+                  <div className="space-y-1.5">
+                    {selectedReport.miniTasks
+                      .filter((t) => t.completed || t.notes)
+                      .map((t) => (
+                        <div
+                          key={t.id}
+                          className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-medium text-slate-200">
+                              {t.completed ? '✓ ' : ''}
+                              {t.title}
+                            </span>
+                            <span className="font-mono-timer text-slate-400">
+                              {t.completed ? `+${t.minutes}m` : '0m'}
+                            </span>
+                          </div>
+                          {t.notes && (
+                            <p className="mt-0.5 text-slate-400">{t.notes}</p>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
             {/* Raw Sessions for Selected Day */}
             {selectedSessions.length > 0 && (
               <div>

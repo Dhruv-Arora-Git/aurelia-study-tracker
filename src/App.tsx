@@ -44,6 +44,8 @@ export function App() {
     settings,
     currentStudyDate,
     todaySubjectTotals,
+    todayMiniTasks,
+    todayMiniTasksMs,
     todayTotalMs,
     streaks,
     milestonesSummary,
@@ -244,6 +246,8 @@ export function App() {
               currentStudyDate={currentStudyDate}
               subjects={subjects}
               todaySubjectTotals={todaySubjectTotals}
+              todayMiniTasks={todayMiniTasks}
+              todayMiniTasksMs={todayMiniTasksMs}
               todayTotalMs={todayTotalMs}
               activeTimer={activeTimer}
               activeTimerElapsedMs={activeTimerElapsedMs}
@@ -259,6 +263,9 @@ export function App() {
               onEnterFullFocus={() => setFullFocusOpen(true)}
               onOpenReportModal={(dateStr) => setReportModalDate(dateStr)}
               onOpenShareCard={(rep) => setShareCardReport(rep)}
+              onSaveMiniTasks={(tasks) =>
+                actions.saveMiniTasksForDate(currentStudyDate, tasks)
+              }
               onNavigate={setActiveTab}
             />
           )}

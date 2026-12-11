@@ -13,10 +13,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { buildReportEntriesForDate, makeId } from '../db/database';
+import {
+  buildReportEntriesForDate,
+  computeMiniTasksDurationMs,
+  getMiniTasksForDate,
+  makeId,
+} from '../db/database';
 import {
   ActiveTimerState,
   AppSettings,
+  DailyMiniTaskItem,
   DailyReport,
   ReportEntry,
   StudySession,
@@ -40,6 +46,7 @@ interface ReportModalProps {
     isSickDay: boolean;
     sickDayReason?: string;
     entries: ReportEntry[];
+    miniTasks?: DailyMiniTaskItem[];
     dayNotes?: string;
     editReason?: string;
   }) => Promise<{ report: DailyReport; newlyUnlockedMilestones: string[] }>;
@@ -64,6 +71,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   onFinalized,
 }) => {
   const [entries, setEntries] = useState<ReportEntry[]>([]);
+  const [miniTasks, setMiniTasks] = useState<DailyMiniTaskItem[]>([]);
   const [isSickDay, setIsSickDay] = useState(false);
   const [sickDayReason, setSickDayReason] = useState('');
   const [dayNotes, setDayNotes] = useState('');
@@ -88,6 +96,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
       existingReport
     );
     setEntries(built);
+    setMiniTasks(getMiniTasksForDate(settings, existingReport));
     setIsSickDay(existingReport?.isSickDay ?? false);
     setSickDayReason(existingReport?.sickDayReason ?? '');
     setDayNotes(existingReport?.dayNotes ?? '');
@@ -105,12 +114,18 @@ export const ReportModal: React.FC<ReportModalProps> = ({
     [subjects]
   );
 
+  const miniTasksMs = useMemo(
+    () => (isSickDay ? 0 : computeMiniTasksDurationMs(miniTasks)),
+    [miniTasks, isSickDay]
+  );
+
   const totalMs = useMemo(
     () =>
       isSickDay
         ? 0
-        : entries.reduce((sum, e) => sum + Math.max(0, e.recordedMs), 0),
-    [entries, isSickDay]
+        : entries.reduce((sum, e) => sum + Math.max(0, e.recordedMs), 0) +
+          miniTasksMs,
+    [entries, miniTasksMs, isSickDay]
   );
 
   if (!isOpen) return null;
@@ -225,6 +240,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
         isSickDay,
         sickDayReason,
         entries: finalEntries,
+        miniTasks,
         dayNotes,
         editReason: isAlreadyFinalized ? editReason : undefined,
       });
@@ -574,6 +590,66 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                 </div>
               )}
 
+              {/* Daily Mandatory Drills */}
+              {miniTasks.length > 0 && (
+                <div className="space-y-2.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold uppercase tracking-wider text-slate-300">
+                      Daily Mandatory Drills (+10m each)
+                    </span>
+                    <span className="font-mono-timer text-[var(--accent-text)]">
+                      {miniTasks.filter((t) => t.completed).length}/
+                      {miniTasks.length} (+{Math.round(miniTasksMs / 60000)}m)
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {miniTasks.map((task) => (
+                      <div
+                        key={task.id}
+                        className="flex flex-col gap-2 rounded-lg border border-white/[0.06] bg-[#07090d]/70 p-2.5 sm:flex-row sm:items-center"
+                      >
+                        <label className="flex min-w-[210px] cursor-pointer items-center gap-2.5 text-xs text-slate-200">
+                          <input
+                            type="checkbox"
+                            disabled={readOnly}
+                            checked={task.completed}
+                            onChange={() =>
+                              setMiniTasks((prev) =>
+                                prev.map((t) =>
+                                  t.id === task.id
+                                    ? { ...t, completed: !t.completed }
+                                    : t
+                                )
+                              )
+                            }
+                            className="h-4 w-4 rounded border-white/20 bg-[#07090d] accent-[var(--accent)]"
+                          />
+                          <span>{task.title}</span>
+                          <span className="font-mono-timer text-[10px] text-slate-400">
+                            +{task.minutes}m
+                          </span>
+                        </label>
+                        <input
+                          type="text"
+                          disabled={readOnly}
+                          value={task.notes}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setMiniTasks((prev) =>
+                              prev.map((t) =>
+                                t.id === task.id ? { ...t, notes: val } : t
+                              )
+                            );
+                          }}
+                          placeholder="What did you actually practice?"
+                          className="flex-1 rounded-lg border border-white/10 bg-[#0d1117] px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:border-[var(--accent)] focus:outline-none disabled:opacity-60"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-400">
                   Daily Reflection / Summary Note (optional)
@@ -623,6 +699,11 @@ export const ReportModal: React.FC<ReportModalProps> = ({
               <div className="font-mono-timer text-xl font-semibold text-slate-100">
                 {isSickDay ? 'Exempt (Sick Day)' : formatDurationHM(totalMs)}
               </div>
+              {!isSickDay && miniTasksMs > 0 && (
+                <div className="text-[11px] text-[var(--accent-text)]">
+                  Includes +{Math.round(miniTasksMs / 60000)}m daily drills
+                </div>
+              )}
             </div>
             {!isSickDay && (
               <div className="text-xs text-slate-400">

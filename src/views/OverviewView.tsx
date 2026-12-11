@@ -1,7 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
+  CheckSquare,
   Clock,
   FileCheck2,
   Flame,
@@ -10,11 +11,13 @@ import {
   Pause,
   Play,
   Quote,
+  Sparkles,
   Square,
 } from 'lucide-react';
 import {
   ActiveTimerState,
   AppSettings,
+  DailyMiniTaskItem,
   DailyReport,
   NavTab,
   Subject,
@@ -32,6 +35,8 @@ interface OverviewViewProps {
   currentStudyDate: string;
   subjects: Subject[];
   todaySubjectTotals: Map<string, number>;
+  todayMiniTasks: DailyMiniTaskItem[];
+  todayMiniTasksMs: number;
   todayTotalMs: number;
   activeTimer?: ActiveTimerState;
   activeTimerElapsedMs: number;
@@ -47,6 +52,7 @@ interface OverviewViewProps {
   onEnterFullFocus: () => void;
   onOpenReportModal: (studyDate: string) => void;
   onOpenShareCard: (report: DailyReport) => void;
+  onSaveMiniTasks: (tasks: DailyMiniTaskItem[]) => Promise<unknown>;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -54,6 +60,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   currentStudyDate,
   subjects,
   todaySubjectTotals,
+  todayMiniTasks,
+  todayMiniTasksMs,
   todayTotalMs,
   activeTimer,
   activeTimerElapsedMs,
@@ -69,8 +77,61 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onEnterFullFocus,
   onOpenReportModal,
   onOpenShareCard,
+  onSaveMiniTasks,
   onNavigate,
 }) => {
+  const [drillNotesDraft, setDrillNotesDraft] = useState<Record<string, string>>(
+    {}
+  );
+  const [savingDrillId, setSavingDrillId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const map: Record<string, string> = {};
+    for (const t of todayMiniTasks) {
+      map[t.id] = t.notes;
+    }
+    setDrillNotesDraft(map);
+  }, [todayMiniTasks]);
+
+  const completedDrillsCount = useMemo(
+    () => todayMiniTasks.filter((t) => t.completed).length,
+    [todayMiniTasks]
+  );
+  const allDrillsDone =
+    todayMiniTasks.length > 0 && completedDrillsCount === todayMiniTasks.length;
+
+  const handleToggleDrill = async (taskId: string) => {
+    setSavingDrillId(taskId);
+    try {
+      const next = todayMiniTasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              completed: !t.completed,
+              notes: drillNotesDraft[t.id] ?? t.notes,
+            }
+          : t
+      );
+      await onSaveMiniTasks(next);
+    } finally {
+      setSavingDrillId(null);
+    }
+  };
+
+  const handleSaveDrillNotes = async (taskId: string) => {
+    const cur = todayMiniTasks.find((t) => t.id === taskId);
+    const draft = drillNotesDraft[taskId] ?? '';
+    if (!cur || cur.notes === draft) return;
+    setSavingDrillId(taskId);
+    try {
+      const next = todayMiniTasks.map((t) =>
+        t.id === taskId ? { ...t, notes: draft } : t
+      );
+      await onSaveMiniTasks(next);
+    } finally {
+      setSavingDrillId(null);
+    }
+  };
   const quote = useMemo(
     () => getQuoteForStudyDate(currentStudyDate),
     [currentStudyDate]
@@ -315,7 +376,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     {settings.targetDailyHours}h
                   </strong>
                   {todayTotalMs >= targetMs ? (
-                    <span className="ml-1 text-emerald-400 font-medium">
+                    <span className="ml-1 font-medium text-emerald-400">
                       (Full Flight)
                     </span>
                   ) : (
@@ -324,6 +385,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </span>
                   )}
                 </span>
+                {todayMiniTasksMs > 0 && (
+                  <span className="text-[var(--accent-text)]">
+                    Includes +{formatDurationHM(todayMiniTasksMs)} drills
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -508,6 +574,102 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="mt-4 border-t border-white/[0.06] pt-3 text-xs font-medium text-slate-400">
             — {quote.author}
           </div>
+        </div>
+      </div>
+
+      {/* Daily Mandatory Drills (10m each) */}
+      <div className="surface-card p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <CheckSquare className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="font-display text-base font-semibold text-slate-100">
+                Daily Mandatory Drills
+              </h2>
+              <span className="font-mono-timer rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-slate-300">
+                {completedDrillsCount}/{todayMiniTasks.length} · +
+                {Math.round(todayMiniTasksMs / 60000)}m
+              </span>
+              {allDrillsDone && todayTotalMs > 6 * 3600000 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#e5a93c]/40 bg-[#e5a93c]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#fde68a]">
+                  <Sparkles className="h-3 w-3" />
+                  Bonus Rating Active
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Each completed drill adds +10m to today&apos;s study time. Complete all + study &gt;6h for a Bonus Rating.
+            </p>
+          </div>
+
+          <button
+            onClick={() => onNavigate('settings')}
+            className="text-xs font-medium text-[var(--accent)] hover:underline"
+          >
+            Edit Drills →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {todayMiniTasks.map((task) => {
+            const isSavingThis = savingDrillId === task.id;
+            return (
+              <div
+                key={task.id}
+                className={`rounded-xl border p-4 transition ${
+                  task.completed
+                    ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/35'
+                    : 'border-white/[0.07] bg-white/[0.02]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={task.completed}
+                      disabled={isSavingThis}
+                      onChange={() => handleToggleDrill(task.id)}
+                      className="mt-0.5 h-4 w-4 rounded border-white/20 bg-[#07090d] accent-[var(--accent)]"
+                    />
+                    <div>
+                      <div
+                        className={`text-sm font-medium ${
+                          task.completed
+                            ? 'text-slate-50'
+                            : 'text-slate-200'
+                        }`}
+                      >
+                        {task.title}
+                      </div>
+                    </div>
+                  </label>
+                  <span
+                    className={`font-mono-timer shrink-0 rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                      task.completed
+                        ? 'bg-[var(--accent)]/20 text-[var(--accent-text)]'
+                        : 'bg-white/[0.05] text-slate-400'
+                    }`}
+                  >
+                    +{task.minutes}m
+                  </span>
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={drillNotesDraft[task.id] ?? ''}
+                  onChange={(e) =>
+                    setDrillNotesDraft((prev) => ({
+                      ...prev,
+                      [task.id]: e.target.value,
+                    }))
+                  }
+                  onBlur={() => handleSaveDrillNotes(task.id)}
+                  placeholder="What did you actually practice? (auto-saves on click away)"
+                  className="mt-3 w-full resize-none rounded-lg border border-white/[0.08] bg-[#07090d]/80 px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-500 focus:border-[var(--accent)]/50 focus:outline-none"
+                />
+              </div>
+            );
+          })}
         </div>
       </div>
 

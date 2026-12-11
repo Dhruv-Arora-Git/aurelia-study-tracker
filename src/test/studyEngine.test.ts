@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   AllUserStudyData,
+  DEFAULT_MINI_TASK_TEMPLATES,
   INITIAL_SUBJECTS_SEED,
   StudyStorageAdapter,
   buildReportEntriesForDate,
+  computeMiniTasksDurationMs,
   createDefaultSettings,
   getActiveTimerElapsedMs,
+  getMiniTasksForDate,
   pauseActiveTimer,
   resumeActiveTimer,
   saveDailyReportToCloud,
@@ -14,6 +17,7 @@ import {
   toggleSickDayInCloud,
   withRetry,
 } from '../db/database';
+import { getFlightRating } from '../components/ShareableReportCard';
 import {
   AchievementUnlock,
   ActiveTimerState,
@@ -571,5 +575,72 @@ describe('Cloud JSON Backup Export, Validation & Restore', () => {
     const userBData = await adapter.loadAll(USER_B);
     expect(userBData.sessions.length).toBe(1);
     expect(userBData.sessions[0].notes).toBe('Essay');
+  });
+});
+
+describe('Daily Mandatory Drills (+10m each & >6h Bonus Rating)', () => {
+  it('adds +10m per completed drill to totalRecordedMs and awards bonus rating only when all done and >6h', async () => {
+    const data = await adapter.loadAll(USER_A);
+    const tasks = getMiniTasksForDate(data.settings, null);
+    expect(tasks.length).toBe(4);
+    expect(DEFAULT_MINI_TASK_TEMPLATES[0].title).toContain('5 vocab words');
+
+    // Complete all 4 drills (4 * 10m = 40m = 2,400,000 ms)
+    const completedTasks = tasks.map((t) => ({
+      ...t,
+      completed: true,
+      notes: 'Practiced thoroughly',
+    }));
+    expect(computeMiniTasksDurationMs(completedTasks)).toBe(40 * 60000);
+
+    // Finalize report with 6h subject study + 40m drills = 6h 40m (> 6h)
+    const saved = await saveDailyReportToCloud(
+      adapter,
+      USER_A,
+      {
+        studyDate: '2026-12-11',
+        status: 'finalized',
+        isSickDay: false,
+        entries: [
+          {
+            id: 'e-1',
+            subjectId: 'sub-mathematics',
+            subjectNameSnapshot: 'Mathematics',
+            recordedMs: 6 * 3600000,
+            timerRecordedMs: 6 * 3600000,
+            notes: 'Calculus',
+          },
+        ],
+        miniTasks: completedTasks,
+      },
+      {
+        allReports: data.dailyReports,
+        subjects: data.subjects,
+        settings: data.settings,
+        currentUnlocks: data.achievements,
+      }
+    );
+
+    expect(saved.report.totalRecordedMs).toBe(6 * 3600000 + 40 * 60000);
+
+    // Bonus rating awarded when all drills done AND > 6 hours (base 3 stars -> 4 stars!)
+    const ratingWithBonus = getFlightRating(
+      saved.report.totalRecordedMs,
+      6,
+      9,
+      false,
+      true
+    );
+    expect(ratingWithBonus.bonusAwarded).toBe(true);
+    expect(ratingWithBonus.stars).toBe(4);
+
+    // No bonus if <= 6 hours even when all drills done
+    const underSixHours = getFlightRating(5.5 * 3600000, 6, 9, false, true);
+    expect(underSixHours.bonusAwarded).toBe(false);
+
+    // No bonus if > 6 hours but drills incomplete
+    const missingDrills = getFlightRating(6.5 * 3600000, 6, 9, false, false);
+    expect(missingDrills.bonusAwarded).toBe(false);
+    expect(missingDrills.stars).toBe(3);
   });
 });

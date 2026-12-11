@@ -4,7 +4,9 @@ import {
   AchievementUnlock,
   ActiveTimerState,
   AppSettings,
+  DailyMiniTaskItem,
   DailyReport,
+  MiniTaskTemplate,
   ReportEntry,
   ReportEditLog,
   StudySession,
@@ -17,6 +19,69 @@ import {
 } from '../utils/dateBoundary';
 
 export const CURRENT_SCHEMA_VERSION = 3;
+
+export const MINI_TASKS_ENTRY_SENTINEL = '__mini_tasks_meta__';
+export const MINI_TASK_TEMPLATES_ACH_SENTINEL = '__mini_task_templates__';
+
+export const DEFAULT_MINI_TASK_TEMPLATES: MiniTaskTemplate[] = [
+  { id: 'drill-vocab', title: 'Write 5 vocab words', minutes: 10 },
+  { id: 'drill-table', title: 'Learn a table (15 multiplication table)', minutes: 10 },
+  { id: 'drill-squares-cubes', title: 'Learn squares & cubes', minutes: 10 },
+  { id: 'drill-mult-practice', title: 'Multiplication practice', minutes: 10 },
+];
+
+export function getMiniTasksForDate(
+  settings: AppSettings,
+  existingReport?: DailyReport | null
+): DailyMiniTaskItem[] {
+  const templates =
+    settings.miniTaskTemplates && settings.miniTaskTemplates.length > 0
+      ? settings.miniTaskTemplates
+      : DEFAULT_MINI_TASK_TEMPLATES;
+
+  const existing = existingReport?.miniTasks;
+  if (!existing || existing.length === 0) {
+    return templates.map((t) => ({
+      id: t.id,
+      title: t.title,
+      minutes: t.minutes,
+      completed: false,
+      notes: '',
+    }));
+  }
+
+  // If finalized, preserve exact historical snapshot
+  if (existingReport?.status === 'finalized') {
+    return existing;
+  }
+
+  // For pending/draft days, merge any new templates added in settings while keeping existing progress/notes
+  const existingMap = new Map(existing.map((item) => [item.id, item]));
+  const merged = templates.map((t) => {
+    const prev = existingMap.get(t.id);
+    if (prev) {
+      return { ...prev, title: t.title, minutes: t.minutes };
+    }
+    return {
+      id: t.id,
+      title: t.title,
+      minutes: t.minutes,
+      completed: false,
+      notes: '',
+    };
+  });
+  return merged;
+}
+
+export function computeMiniTasksDurationMs(
+  miniTasks?: DailyMiniTaskItem[]
+): number {
+  if (!miniTasks || miniTasks.length === 0) return 0;
+  return miniTasks.reduce(
+    (sum, t) => sum + (t.completed ? Math.max(0, t.minutes) * 60000 : 0),
+    0
+  );
+}
 
 export const INITIAL_SUBJECTS_SEED: Omit<
   Subject,
@@ -98,6 +163,7 @@ export function createDefaultSettings(now = Date.now()): AppSettings {
         : `dev-${Math.random().toString(36).slice(2, 10)}`,
     lastSyncedAt: null,
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    miniTaskTemplates: DEFAULT_MINI_TASK_TEMPLATES.map((t) => ({ ...t })),
   };
 }
 
@@ -223,12 +289,30 @@ function activeTimerToRow(userId: string, t: ActiveTimerState) {
 }
 
 function rowToReport(row: Record<string, unknown>): DailyReport {
+  const rawEntries = Array.isArray(row.entries) ? row.entries : [];
+  const subjectEntries: ReportEntry[] = [];
+  let miniTasks: DailyMiniTaskItem[] | undefined;
+
+  for (const item of rawEntries) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      (item as { id?: string }).id === MINI_TASKS_ENTRY_SENTINEL
+    ) {
+      const mt = (item as { miniTasks?: DailyMiniTaskItem[] }).miniTasks;
+      if (Array.isArray(mt)) miniTasks = mt;
+    } else {
+      subjectEntries.push(item as ReportEntry);
+    }
+  }
+
   return {
     studyDate: String(row.study_date),
     status: (row.status as DailyReport['status']) ?? 'pending',
     isSickDay: Boolean(row.is_sick_day),
     sickDayReason: row.sick_day_reason ? String(row.sick_day_reason) : undefined,
-    entries: Array.isArray(row.entries) ? (row.entries as ReportEntry[]) : [],
+    entries: subjectEntries,
+    miniTasks,
     totalRecordedMs: Number(row.total_recorded_ms ?? 0),
     submittedAt:
       row.submitted_at !== null && row.submitted_at !== undefined
@@ -248,13 +332,26 @@ function rowToReport(row: Record<string, unknown>): DailyReport {
 }
 
 function reportToRow(userId: string, r: DailyReport) {
+  const encodedEntries: unknown[] = [...r.entries];
+  if (r.miniTasks && r.miniTasks.length > 0) {
+    encodedEntries.push({
+      id: MINI_TASKS_ENTRY_SENTINEL,
+      subjectId: MINI_TASKS_ENTRY_SENTINEL,
+      subjectNameSnapshot: 'Daily Mandatory Drills',
+      recordedMs: computeMiniTasksDurationMs(r.miniTasks),
+      timerRecordedMs: 0,
+      notes: '',
+      miniTasks: r.miniTasks,
+    });
+  }
+
   return {
     user_id: userId,
     study_date: r.studyDate,
     status: r.status,
     is_sick_day: r.isSickDay,
     sick_day_reason: r.sickDayReason ?? null,
-    entries: r.entries,
+    entries: encodedEntries,
     total_recorded_ms: r.totalRecordedMs,
     submitted_at: r.submittedAt ?? null,
     finalized_at: r.finalizedAt ?? null,
@@ -419,9 +516,30 @@ export class SupabaseStorageAdapter implements StudyStorageAdapter {
       await this.upsertSubjects(userId, subjects);
     }
 
+    const rawAchievements = (achRes.data ?? []).map(rowToAchievement);
+    let miniTaskTemplates: MiniTaskTemplate[] | undefined;
+    const achievements: AchievementUnlock[] = [];
+    for (const a of rawAchievements) {
+      if (a.id === MINI_TASK_TEMPLATES_ACH_SENTINEL && a.studyDate) {
+        try {
+          const parsed = JSON.parse(a.studyDate);
+          if (Array.isArray(parsed)) miniTaskTemplates = parsed;
+        } catch {
+          // ignore malformed JSON
+        }
+      } else {
+        achievements.push(a);
+      }
+    }
+
     let settings: AppSettings;
     if (setRes.data) {
-      settings = rowToSettings(setRes.data);
+      settings = {
+        ...rowToSettings(setRes.data),
+        miniTaskTemplates:
+          miniTaskTemplates ??
+          DEFAULT_MINI_TASK_TEMPLATES.map((t) => ({ ...t })),
+      };
     } else {
       settings = createDefaultSettings(now);
       await this.upsertSettings(userId, settings);
@@ -433,7 +551,7 @@ export class SupabaseStorageAdapter implements StudyStorageAdapter {
       activeTimer: timerRes.data ? rowToActiveTimer(timerRes.data) : undefined,
       dailyReports: (repRes.data ?? []).map(rowToReport),
       settings,
-      achievements: (achRes.data ?? []).map(rowToAchievement),
+      achievements,
     };
   }
 
@@ -510,6 +628,21 @@ export class SupabaseStorageAdapter implements StudyStorageAdapter {
       .from('user_settings')
       .upsert(settingsToRow(userId, settings), { onConflict: 'user_id' });
     this.assertOk(error, 'Save settings');
+
+    if (settings.miniTaskTemplates) {
+      const { error: tplErr } = await this.client
+        .from('achievement_unlocks')
+        .upsert(
+          {
+            user_id: userId,
+            id: MINI_TASK_TEMPLATES_ACH_SENTINEL,
+            unlocked_at: Date.now(),
+            study_date: JSON.stringify(settings.miniTaskTemplates),
+          },
+          { onConflict: 'user_id,id' }
+        );
+      this.assertOk(tplErr, 'Save daily drill templates');
+    }
   }
 
   async upsertAchievements(
@@ -527,12 +660,13 @@ export class SupabaseStorageAdapter implements StudyStorageAdapter {
   }
 
   async deleteAchievements(userId: string, ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
+    const safeIds = ids.filter((id) => id !== MINI_TASK_TEMPLATES_ACH_SENTINEL);
+    if (safeIds.length === 0) return;
     const { error } = await this.client
       .from('achievement_unlocks')
       .delete()
       .eq('user_id', userId)
-      .in('id', ids);
+      .in('id', safeIds);
     this.assertOk(error, 'Delete milestones');
   }
 
@@ -931,6 +1065,7 @@ export async function saveDailyReportToCloud(
     isSickDay: boolean;
     sickDayReason?: string;
     entries: ReportEntry[];
+    miniTasks?: DailyMiniTaskItem[];
     dayNotes?: string;
     editReason?: string;
   },
@@ -949,9 +1084,14 @@ export async function saveDailyReportToCloud(
   newlyUnlockedMilestones: string[];
 }> {
   const existing = context.existingReport;
-  const totalRecordedMs = params.isSickDay
-    ? 0
-    : params.entries.reduce((sum, e) => sum + Math.max(0, e.recordedMs), 0);
+  const resolvedMiniTasks =
+    params.miniTasks ?? existing?.miniTasks ?? getMiniTasksForDate(context.settings, existing);
+  const miniTasksMs = computeMiniTasksDurationMs(resolvedMiniTasks);
+  const entriesMs = params.entries.reduce(
+    (sum, e) => sum + Math.max(0, e.recordedMs),
+    0
+  );
+  const totalRecordedMs = params.isSickDay ? 0 : entriesMs + miniTasksMs;
 
   const editHistory = [...(existing?.editHistory ?? [])];
   if (existing?.status === 'finalized' && params.status === 'finalized') {
@@ -969,6 +1109,7 @@ export async function saveDailyReportToCloud(
     isSickDay: params.isSickDay,
     sickDayReason: params.isSickDay ? params.sickDayReason?.trim() : undefined,
     entries: params.entries,
+    miniTasks: resolvedMiniTasks,
     totalRecordedMs,
     submittedAt:
       params.status === 'finalized'

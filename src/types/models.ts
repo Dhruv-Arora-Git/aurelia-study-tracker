@@ -63,12 +63,27 @@ export interface ReportEditLog {
   newTotalMs: number;
 }
 
+export interface MiniTaskTemplate {
+  id: string;
+  title: string;
+  minutes: number;
+}
+
+export interface DailyMiniTaskItem {
+  id: string;
+  title: string;
+  minutes: number;
+  completed: boolean;
+  notes: string;
+}
+
 export interface DailyReport {
   studyDate: string; // Primary key YYYY-MM-DD
   status: ReportStatus;
   isSickDay: boolean;
   sickDayReason?: string;
   entries: ReportEntry[];
+  miniTasks?: DailyMiniTaskItem[];
   totalRecordedMs: number;
   submittedAt?: number;
   finalizedAt?: number;
@@ -93,6 +108,7 @@ export interface AppSettings {
   syncDeviceId: string;
   lastSyncedAt: number | null;
   schemaVersion: number;
+  miniTaskTemplates?: MiniTaskTemplate[];
   // Optional legacy fields retained for backward-compatible JSON import/export
   pointsPerHour?: number;
   pointsDailyMinBonus?: number;

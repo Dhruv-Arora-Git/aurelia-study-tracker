@@ -3,16 +3,20 @@ import { User } from '@supabase/supabase-js';
 import {
   AllUserStudyData,
   StudyStorageAdapter,
+  buildReportEntriesForDate,
+  computeMiniTasksDurationMs,
   createDefaultSettings,
   createDefaultSupabaseAdapter,
   getActiveTimerElapsedMs,
   getEffectiveCurrentStudyDate,
+  getMiniTasksForDate,
   makeId,
   pauseActiveTimer,
   resumeActiveTimer,
   saveDailyReportToCloud,
   startSubjectTimer,
   stopAndPersistActiveTimer,
+  syncAchievementsInCloud,
   toggleSickDayInCloud,
   updateActiveTimerNotes,
   withRetry,
@@ -23,6 +27,7 @@ import {
   ActiveTimerState,
   AppSettings,
   BackupPayloadV1,
+  DailyMiniTaskItem,
   DailyReport,
   StudySession,
   Subject,
@@ -317,11 +322,26 @@ export function useStudyData() {
     return map;
   }, [sessions, currentStudyDate, activeTimer, activeTimerElapsedMs]);
 
+  const todayReport = useMemo(
+    () => dailyReports.find((r) => r.studyDate === currentStudyDate),
+    [dailyReports, currentStudyDate]
+  );
+
+  const todayMiniTasks = useMemo(
+    () => getMiniTasksForDate(settings, todayReport),
+    [settings, todayReport]
+  );
+
+  const todayMiniTasksMs = useMemo(
+    () => computeMiniTasksDurationMs(todayMiniTasks),
+    [todayMiniTasks]
+  );
+
   const todayTotalMs = useMemo(() => {
     let sum = 0;
     for (const v of todaySubjectTotals.values()) sum += v;
-    return sum;
-  }, [todaySubjectTotals]);
+    return sum + todayMiniTasksMs;
+  }, [todaySubjectTotals, todayMiniTasksMs]);
 
   const streaks = useMemo(
     () => computeStreaks(dailyReports, settings, currentStudyDate),
@@ -485,6 +505,7 @@ export function useStudyData() {
       isSickDay: boolean;
       sickDayReason?: string;
       entries: DailyReport['entries'];
+      miniTasks?: DailyMiniTaskItem[];
       dayNotes?: string;
       editReason?: string;
     }) => {
@@ -599,6 +620,61 @@ export function useStudyData() {
     [runCloudMutation, refreshFromCloud]
   );
 
+  const saveMiniTasksForDate = useCallback(
+    async (studyDate: string, miniTasks: DailyMiniTaskItem[]) => {
+      const snap = stateRef.current;
+      const existing = snap.dailyReports.find((r) => r.studyDate === studyDate);
+      const nowTs = Date.now();
+      const entries =
+        existing?.entries ??
+        buildReportEntriesForDate(studyDate, snap.sessions, snap.subjects, null);
+      const entriesMs = entries.reduce((s, e) => s + Math.max(0, e.recordedMs), 0);
+      const miniTasksMs = computeMiniTasksDurationMs(miniTasks);
+      const nextReport: DailyReport = {
+        studyDate,
+        status: existing?.status ?? 'pending',
+        isSickDay: existing?.isSickDay ?? false,
+        sickDayReason: existing?.sickDayReason,
+        entries,
+        miniTasks,
+        totalRecordedMs: existing?.isSickDay ? 0 : entriesMs + miniTasksMs,
+        submittedAt: existing?.submittedAt,
+        finalizedAt: existing?.finalizedAt,
+        editHistory: existing?.editHistory ?? [],
+        dayNotes: existing?.dayNotes,
+        createdAt: existing?.createdAt ?? nowTs,
+        updatedAt: nowTs,
+      };
+
+      await runCloudMutation('Save daily drills', async (adapter, uid) => {
+        await withRetry(() => adapter.upsertDailyReport(uid, nextReport));
+        if (nextReport.status === 'finalized') {
+          const nextReports = [
+            ...snap.dailyReports.filter((r) => r.studyDate !== studyDate),
+            nextReport,
+          ];
+          const syncRes = await syncAchievementsInCloud(
+            adapter,
+            uid,
+            nextReports,
+            snap.subjects,
+            snap.settings,
+            snap.achievementUnlocks,
+            nowTs
+          );
+          setAchievementUnlocks(syncRes.updatedUnlocks);
+        }
+      });
+
+      setDailyReports((prev) => [
+        ...prev.filter((r) => r.studyDate !== studyDate),
+        nextReport,
+      ]);
+      return nextReport;
+    },
+    [runCloudMutation]
+  );
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -625,6 +701,8 @@ export function useStudyData() {
     achievementUnlocks,
     currentStudyDate,
     todaySubjectTotals,
+    todayMiniTasks,
+    todayMiniTasksMs,
     todayTotalMs,
     streaks,
     milestonesSummary,
@@ -639,6 +717,7 @@ export function useStudyData() {
       addManualSession,
       deleteSession,
       saveReport,
+      saveMiniTasksForDate,
       toggleSickDay,
       saveSubject,
       deleteSubject,

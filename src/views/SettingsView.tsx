@@ -19,13 +19,14 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { makeId } from '../db/database';
+import { DEFAULT_MINI_TASK_TEMPLATES, makeId } from '../db/database';
 import {
   AccentColor,
   ActiveTimerState,
   AppSettings,
   BackupPayloadV1,
   DailyReport,
+  MiniTaskTemplate,
   StudySession,
   Subject,
 } from '../types/models';
@@ -110,6 +111,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [subColor, setSubColor] = useState(SUBJECT_COLOR_PALETTE[0]);
   const [subWeeklyHours, setSubWeeklyHours] = useState(8);
   const [subDailyMins, setSubDailyMins] = useState(90);
+
+  // Daily Mandatory Drills Templates state
+  const [drillTemplates, setDrillTemplates] = useState<MiniTaskTemplate[]>(() =>
+    settings.miniTaskTemplates && settings.miniTaskTemplates.length > 0
+      ? settings.miniTaskTemplates
+      : DEFAULT_MINI_TASK_TEMPLATES
+  );
+  const [drillsSavedMsg, setDrillsSavedMsg] = useState('');
 
   const activeSubjects = useMemo(
     () => subjects.filter((s) => !s.archived),
@@ -772,6 +781,109 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         )}
+      </div>
+
+      {/* Daily Mandatory Drills Configuration */}
+      <div className="surface-card space-y-4 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-semibold text-slate-100">
+              Daily Mandatory Drills
+            </h2>
+            <p className="text-xs text-slate-400">
+              Customize titles (e.g., 5 vocab words → 7 vocab words, 15× table → 16× table) and duration
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setDrillTemplates((prev) => [
+                ...prev,
+                {
+                  id: makeId('drill'),
+                  title: 'New daily drill',
+                  minutes: 10,
+                },
+              ])
+            }
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/[0.08]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Drill
+          </button>
+        </div>
+
+        <div className="space-y-2.5">
+          {drillTemplates.map((tpl, idx) => (
+            <div
+              key={tpl.id}
+              className="flex flex-wrap items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3"
+            >
+              <input
+                type="text"
+                value={tpl.title}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setDrillTemplates((prev) =>
+                    prev.map((item, i) =>
+                      i === idx ? { ...item, title: val } : item
+                    )
+                  );
+                }}
+                placeholder="Drill description..."
+                className="min-w-[200px] flex-1 rounded-lg border border-white/10 bg-[#07090d] px-3 py-1.5 text-sm text-slate-100"
+              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={tpl.minutes}
+                  onChange={(e) => {
+                    const mins = Math.max(1, Number(e.target.value) || 10);
+                    setDrillTemplates((prev) =>
+                      prev.map((item, i) =>
+                        i === idx ? { ...item, minutes: mins } : item
+                      )
+                    );
+                  }}
+                  className="font-mono-timer w-16 rounded-lg border border-white/10 bg-[#07090d] px-2 py-1.5 text-center text-xs text-slate-100"
+                />
+                <span className="text-xs text-slate-400">min</span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setDrillTemplates((prev) => prev.filter((_, i) => i !== idx))
+                }
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-red-500/10 hover:text-red-400"
+                title="Remove drill"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <span className="text-xs text-emerald-300">{drillsSavedMsg}</span>
+          <button
+            type="button"
+            onClick={async () => {
+              const cleaned = drillTemplates
+                .map((d) => ({ ...d, title: d.title.trim() }))
+                .filter((d) => d.title.length > 0);
+              setDrillTemplates(cleaned);
+              await updateSetting({ miniTaskTemplates: cleaned });
+              setDrillsSavedMsg('Daily drills updated in Supabase.');
+              window.setTimeout(() => setDrillsSavedMsg(''), 3000);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-[var(--accent-hover)]"
+          >
+            <Check className="h-3.5 w-3.5" />
+            Save Daily Drills
+          </button>
+        </div>
       </div>
 
       {/* Sick-Day Retrospective Management */}

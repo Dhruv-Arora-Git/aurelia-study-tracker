@@ -4,12 +4,15 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  CheckSquare,
   Copy,
   HeartPulse,
   Radar,
+  Sparkles,
   Star,
   X,
 } from 'lucide-react';
+import { computeMiniTasksDurationMs } from '../db/database';
 import { AppSettings, DailyReport, Subject } from '../types/models';
 import {
   formatDurationHM,
@@ -26,56 +29,62 @@ interface ShareableReportCardProps {
   compact?: boolean;
 }
 
-function getFlightRating(
+export function getFlightRating(
   totalMs: number,
   minDailyHours: number,
   targetDailyHours: number,
-  isSickDay: boolean
+  isSickDay: boolean,
+  allMiniTasksDone = false
 ): {
   label: string;
   stars: number;
+  bonusAwarded: boolean;
   badgeClass: string;
 } {
   if (isSickDay) {
     return {
       label: 'Recovery / Sick Day',
       stars: 0,
+      bonusAwarded: false,
       badgeClass: 'border-sky-500/35 bg-sky-500/15 text-sky-300',
     };
   }
   const hours = msToHours(totalMs);
+  let baseStars = 0;
+  let label = 'No Hours Logged';
+  let badgeClass = 'border-white/15 bg-white/5 text-slate-300';
+
   if (hours >= targetDailyHours) {
-    return {
-      label: 'Full Flight Cleared',
-      stars: 5,
-      badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-    };
+    baseStars = 5;
+    label = 'Full Flight Cleared';
+    badgeClass = 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+  } else if (hours >= (minDailyHours + targetDailyHours) / 2) {
+    baseStars = 4;
+    label = 'Strong Sector';
+    badgeClass =
+      'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-text)]';
+  } else if (hours >= minDailyHours) {
+    baseStars = 3;
+    label = 'Minimum Cleared';
+    badgeClass =
+      'border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent-text)]';
+  } else if (hours >= minDailyHours * 0.5) {
+    baseStars = 2;
+    label = 'Partial Flight';
+    badgeClass = 'border-amber-500/35 bg-amber-500/15 text-amber-300';
+  } else if (hours > 0) {
+    baseStars = 1;
+    label = 'Opening Sortie';
   }
-  if (hours >= (minDailyHours + targetDailyHours) / 2) {
-    return {
-      label: 'Strong Sector',
-      stars: 4,
-      badgeClass: 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-text)]',
-    };
-  }
-  if (hours >= minDailyHours) {
-    return {
-      label: 'Minimum Cleared',
-      stars: 3,
-      badgeClass: 'border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent-text)]',
-    };
-  }
-  if (hours >= minDailyHours * 0.5) {
-    return {
-      label: 'Partial Flight',
-      stars: 2,
-      badgeClass: 'border-amber-500/35 bg-amber-500/15 text-amber-300',
-    };
-  }
+
+  const bonusAwarded = allMiniTasksDone && hours > 6;
+  const stars = bonusAwarded ? Math.min(5, baseStars + 1) : baseStars;
+
   return {
-    label: hours > 0 ? 'Opening Sortie' : 'No Hours Logged',
-    stars: hours > 0 ? 1 : 0,
-    badgeClass: 'border-white/15 bg-white/5 text-slate-300',
+    label: bonusAwarded && baseStars === 5 ? 'Ace Flight · All Drills' : label,
+    stars,
+    bonusAwarded,
+    badgeClass,
   };
 }
 
@@ -107,19 +116,33 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
     [report.entries]
   );
 
+  const miniTasks = report.miniTasks ?? [];
+  const miniTasksMs = useMemo(
+    () => computeMiniTasksDurationMs(miniTasks),
+    [miniTasks]
+  );
+  const completedMiniTasks = useMemo(
+    () => miniTasks.filter((t) => t.completed),
+    [miniTasks]
+  );
+  const allMiniTasksDone =
+    miniTasks.length > 0 && completedMiniTasks.length === miniTasks.length;
+
   const rating = useMemo(
     () =>
       getFlightRating(
         report.totalRecordedMs,
         settings.minDailyHours,
         settings.targetDailyHours,
-        report.isSickDay
+        report.isSickDay,
+        allMiniTasksDone
       ),
     [
       report.totalRecordedMs,
       settings.minDailyHours,
       settings.targetDailyHours,
       report.isSickDay,
+      allMiniTasksDone,
     ]
   );
 
@@ -135,13 +158,23 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
       `${formatStudyDateLong(report.studyDate)}`,
       report.isSickDay
         ? `Status: Sick / Recovery Day${report.sickDayReason ? ` (${report.sickDayReason})` : ''}`
-        : `Total: ${formatDurationHM(report.totalRecordedMs)} (${targetPct}% of ${settings.targetDailyHours}h target) · ${rating.label}`,
+        : `Total: ${formatDurationHM(report.totalRecordedMs)} (${targetPct}% of ${settings.targetDailyHours}h target) · ${rating.label}${rating.bonusAwarded ? ' (+1 Drills Bonus ★)' : ''}`,
       '',
       ...sortedEntries.map((e) => {
         const name = subjectMap.get(e.subjectId)?.name ?? e.subjectNameSnapshot;
         const topicPart = e.notes ? `\n  Topics: ${e.notes}` : '';
         return `• ${name} — ${formatDurationHM(e.recordedMs)}${topicPart}`;
       }),
+      ...(completedMiniTasks.length > 0
+        ? [
+            '',
+            `Daily Mandatory Drills (+${Math.round(miniTasksMs / 60000)}m):`,
+            ...completedMiniTasks.map(
+              (t) =>
+                `✓ ${t.title} (+${t.minutes}m)${t.notes ? ` — ${t.notes}` : ''}`
+            ),
+          ]
+        : []),
       ...(report.dayNotes ? ['', `Reflection: ${report.dayNotes}`] : []),
     ];
     try {
@@ -171,19 +204,31 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
         </div>
 
         <div className="flex flex-col items-end gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${rating.badgeClass}`}
-          >
-            {report.isSickDay ? (
-              <HeartPulse className="h-3.5 w-3.5" />
-            ) : (
-              <CheckCircle2 className="h-3.5 w-3.5" />
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${rating.badgeClass}`}
+            >
+              {report.isSickDay ? (
+                <HeartPulse className="h-3.5 w-3.5" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              {rating.label}
+            </span>
+
+            {rating.bonusAwarded && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#e5a93c]/45 bg-[#e5a93c]/15 px-2.5 py-1 text-[11px] font-semibold text-[#fde68a]">
+                <Sparkles className="h-3 w-3" />
+                +1 Drills Bonus
+              </span>
             )}
-            {rating.label}
-          </span>
+          </div>
 
           {!report.isSickDay && (
-            <div className="flex items-center gap-1" aria-label={`Rating ${rating.stars} out of 5`}>
+            <div
+              className="flex items-center gap-1"
+              aria-label={`Rating ${rating.stars} out of 5`}
+            >
               {[1, 2, 3, 4, 5].map((n) => (
                 <Star
                   key={n}
@@ -195,7 +240,7 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
                 />
               ))}
               <span className="font-mono-timer ml-1.5 text-[11px] text-slate-400">
-                {rating.stars}/5
+                {rating.stars}/5{rating.bonusAwarded ? ' ★' : ''}
               </span>
             </div>
           )}
@@ -222,6 +267,12 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
               <div className="font-mono-timer mt-1 text-4xl font-semibold tracking-tight text-slate-50">
                 {formatDurationHM(report.totalRecordedMs)}
               </div>
+              {miniTasksMs > 0 && (
+                <div className="mt-0.5 text-[11px] text-[var(--accent-text)]">
+                  Includes +{Math.round(miniTasksMs / 60000)}m from{' '}
+                  {completedMiniTasks.length}/{miniTasks.length} daily drills
+                </div>
+              )}
             </div>
 
             <div className="text-right">
@@ -237,36 +288,47 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
             </div>
           </div>
 
-          {/* Horizontal Subject Time Chart */}
-          {sortedEntries.length > 0 && report.totalRecordedMs > 0 && (
-            <div className="mt-5">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                <span>Subject Time Distribution</span>
-                <span className="font-mono-timer">
-                  {sortedEntries.length}{' '}
-                  {sortedEntries.length === 1 ? 'subject' : 'subjects'}
-                </span>
-              </div>
-              <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800/90">
-                {sortedEntries.map((entry) => {
-                  const pct =
-                    (entry.recordedMs / report.totalRecordedMs) * 100;
-                  if (pct <= 0) return null;
-                  const sub = subjectMap.get(entry.subjectId);
-                  return (
+          {/* Horizontal Subject + Drills Time Chart */}
+          {(sortedEntries.length > 0 || miniTasksMs > 0) &&
+            report.totalRecordedMs > 0 && (
+              <div className="mt-5">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
+                  <span>Time Distribution</span>
+                  <span className="font-mono-timer">
+                    {sortedEntries.length}{' '}
+                    {sortedEntries.length === 1 ? 'subject' : 'subjects'}
+                    {miniTasksMs > 0 ? ' + drills' : ''}
+                  </span>
+                </div>
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-800/90">
+                  {sortedEntries.map((entry) => {
+                    const pct =
+                      (entry.recordedMs / report.totalRecordedMs) * 100;
+                    if (pct <= 0) return null;
+                    const sub = subjectMap.get(entry.subjectId);
+                    return (
+                      <div
+                        key={entry.id}
+                        style={{
+                          width: `${pct}%`,
+                          backgroundColor: sub?.color ?? '#2ec486',
+                        }}
+                        title={`${sub?.name ?? entry.subjectNameSnapshot}: ${formatDurationHM(entry.recordedMs)} (${Math.round(pct)}%)`}
+                      />
+                    );
+                  })}
+                  {miniTasksMs > 0 && (
                     <div
-                      key={entry.id}
                       style={{
-                        width: `${pct}%`,
-                        backgroundColor: sub?.color ?? '#2ec486',
+                        width: `${(miniTasksMs / report.totalRecordedMs) * 100}%`,
+                        backgroundColor: '#e5a93c',
                       }}
-                      title={`${sub?.name ?? entry.subjectNameSnapshot}: ${formatDurationHM(entry.recordedMs)} (${Math.round(pct)}%)`}
+                      title={`Daily Drills: ${formatDurationHM(miniTasksMs)}`}
                     />
-                  );
-                })}
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
           {/* Subjects + Time + Topics Studied */}
           <div className="mt-6 space-y-3">
@@ -335,6 +397,58 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
               </div>
             )}
           </div>
+
+          {/* Completed Daily Mandatory Drills */}
+          {miniTasks.length > 0 && (
+            <div className="mt-5 space-y-2.5">
+              <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.14em] text-slate-400">
+                <span className="flex items-center gap-1.5">
+                  <CheckSquare className="h-3.5 w-3.5 text-[#e5a93c]" />
+                  Daily Mandatory Drills
+                </span>
+                <span className="font-mono-timer text-slate-300">
+                  {completedMiniTasks.length}/{miniTasks.length} Done (+
+                  {Math.round(miniTasksMs / 60000)}m)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {miniTasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                      task.completed
+                        ? 'border-[var(--accent)]/35 bg-[var(--accent-soft)]/30'
+                        : 'border-white/[0.06] bg-white/[0.015] opacity-60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 font-medium text-slate-100">
+                        <span
+                          className={`inline-flex h-4 w-4 items-center justify-center rounded border ${
+                            task.completed
+                              ? 'border-[var(--accent)] bg-[var(--accent)] text-slate-950'
+                              : 'border-slate-600'
+                          }`}
+                        >
+                          {task.completed && <Check className="h-3 w-3" />}
+                        </span>
+                        {task.title}
+                      </span>
+                      <span className="font-mono-timer text-[11px] text-slate-300">
+                        {task.completed ? `+${task.minutes}m` : '0m'}
+                      </span>
+                    </div>
+                    {task.notes && (
+                      <p className="mt-1.5 pl-6 text-[11px] text-slate-300">
+                        {task.notes}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -346,7 +460,7 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
         </div>
       )}
 
-      {/* Footer Actions (Hidden inside clean screenshot view or lightweight) */}
+      {/* Footer Actions */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-4 text-[11px] text-slate-500">
         <span>AAI ATC Preparation Log</span>
         <div className="flex items-center gap-2">
@@ -370,7 +484,7 @@ export const ShareableReportCard: React.FC<ShareableReportCardProps> = ({
             <button
               type="button"
               onClick={onOpenScreenshotModal}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)]/35 px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent)]/25"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--accent)]/35 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)] transition hover:bg-[var(--accent)]/25"
             >
               <Camera className="h-3 w-3" />
               Screenshot View
