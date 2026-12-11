@@ -35,6 +35,7 @@ import {
 } from '../utils/backupEngine';
 import {
   addDays,
+  formatTimeRange,
   getStudyDateForTimestamp,
   splitIntervalByStudyDay,
 } from '../utils/dateBoundary';
@@ -203,6 +204,12 @@ describe('Cloud Defaults, RLS Isolation & 4:00 AM Study-Day Boundary', () => {
     expect(segments[0].studyDate).toBe('2026-12-09');
     expect(segments[1].studyDate).toBe('2026-12-10');
     expect(segments[0].durationMs + segments[1].durationMs).toBe(2 * 3600000);
+  });
+
+  it('formats session time ranges in 12-hour format like 1:14 pm to 2:36 pm', () => {
+    const start = new Date(2026, 11, 10, 13, 14, 0).getTime();
+    const end = new Date(2026, 11, 10, 14, 36, 0).getTime();
+    expect(formatTimeRange(start, end)).toBe('1:14 pm to 2:36 pm');
   });
 });
 

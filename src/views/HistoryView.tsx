@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -17,6 +18,8 @@ import {
 import {
   formatDurationHM,
   formatStudyDateLong,
+  formatTimeRange,
+  msToHours,
   pad2,
   parseLocalDateString,
 } from '../utils/dateBoundary';
@@ -28,6 +31,7 @@ interface HistoryViewProps {
   dailyReports: DailyReport[];
   settings: AppSettings;
   onOpenReportModal: (studyDate: string) => void;
+  onOpenShareCard: (report: DailyReport) => void;
   onToggleSickDay: (
     studyDate: string,
     isSickDay: boolean,
@@ -42,6 +46,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   dailyReports,
   settings,
   onOpenReportModal,
+  onOpenShareCard,
   onToggleSickDay,
 }) => {
   const initialDate = parseLocalDateString(currentStudyDate);
@@ -276,18 +281,27 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               const totalMs = isFinalized
                 ? rep.totalRecordedMs
                 : daySess.reduce((s, x) => s + x.durationMs, 0);
+              const hours = msToHours(totalMs);
               const metGoal = isFinalized && !isSick && totalMs >= minMs;
-              const metTarget = isFinalized && !isSick && totalMs >= targetMs;
+              const isPeakHeat = isFinalized && !isSick && hours >= Math.max(targetMs / 3600000, 9);
 
-              let bgStyle = 'bg-white/[0.02]';
+              let bgStyle = 'bg-white/[0.02] border-white/[0.06]';
               if (isSick) {
-                bgStyle = 'bg-sky-500/15 border-sky-500/30';
+                bgStyle = 'bg-sky-500/15 border-sky-500/35';
               } else if (isFinalized && totalMs > 0) {
-                if (metTarget) bgStyle = 'bg-[var(--accent)]/25 border-[var(--accent)]/40';
-                else if (metGoal) bgStyle = 'bg-[var(--accent)]/15 border-[var(--accent)]/25';
-                else bgStyle = 'bg-white/[0.06] border-white/10';
+                if (hours >= 9 || totalMs >= targetMs) {
+                  bgStyle = 'bg-[var(--accent)]/90 border-[var(--accent)]';
+                } else if (hours >= 7.5) {
+                  bgStyle = 'bg-[var(--accent)]/65 border-[var(--accent)]/80';
+                } else if (hours >= 6 || totalMs >= minMs) {
+                  bgStyle = 'bg-[var(--accent)]/45 border-[var(--accent)]/60';
+                } else if (hours >= 3) {
+                  bgStyle = 'bg-[var(--accent)]/25 border-[var(--accent)]/40';
+                } else {
+                  bgStyle = 'bg-[var(--accent)]/12 border-[var(--accent)]/25';
+                }
               } else if (hasPendingSessions) {
-                bgStyle = 'bg-amber-500/[0.08] border-amber-500/25';
+                bgStyle = 'bg-amber-500/[0.08] border-amber-500/30';
               }
 
               return (
@@ -296,21 +310,29 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   onClick={() => setSelectedDate(cell.dateStr!)}
                   className={`relative flex h-14 sm:h-16 flex-col items-start justify-between rounded-xl border p-2 text-left transition ${bgStyle} ${
                     isSelected
-                      ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[#0d1117]'
-                      : 'border-white/[0.06] hover:border-white/20'
+                      ? 'ring-2 ring-white ring-offset-1 ring-offset-[#0d1117]'
+                      : 'hover:border-white/30'
                   }`}
                 >
                   <div className="flex w-full items-center justify-between">
                     <span
                       className={`text-xs font-medium ${
-                        isToday ? 'text-[var(--accent)] font-bold' : 'text-zinc-300'
+                        isPeakHeat
+                          ? 'font-semibold text-slate-950'
+                          : isToday
+                            ? 'font-bold text-[var(--accent)]'
+                            : 'text-slate-200'
                       }`}
                     >
                       {cell.dayNum}
                     </span>
                     {isSick && <HeartPulse className="h-3 w-3 text-sky-400" />}
                     {metGoal && !isSick && (
-                      <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                      <CheckCircle2
+                        className={`h-3 w-3 ${
+                          isPeakHeat ? 'text-slate-950' : 'text-emerald-300'
+                        }`}
+                      />
                     )}
                     {hasPendingSessions && (
                       <span
@@ -321,7 +343,13 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   </div>
 
                   {totalMs > 0 && !isSick && (
-                    <span className="font-mono-timer text-[10px] text-zinc-300">
+                    <span
+                      className={`font-mono-timer text-[10px] ${
+                        isPeakHeat
+                          ? 'font-semibold text-slate-950'
+                          : 'text-slate-200'
+                      }`}
+                    >
                       {formatDurationHM(totalMs)}
                     </span>
                   )}
@@ -333,20 +361,28 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             })}
           </div>
 
-          {/* Legend */}
-          <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-white/[0.06] pt-4 text-[11px] text-zinc-400">
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded bg-[var(--accent)]/30 border border-[var(--accent)]/50" />
-              Finalized Goal Met
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded bg-amber-500/20 border border-amber-500/40" />
-              Pending / Unsubmitted
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded bg-sky-500/20 border border-sky-500/40" />
-              Sick Day (Streak Safe)
-            </span>
+          {/* Heatmap Legend */}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] pt-4 text-[11px] text-slate-400">
+            <div className="flex items-center gap-1.5">
+              <span>0h</span>
+              <span className="h-3 w-3 rounded bg-white/[0.03] border border-white/10" title="0h" />
+              <span className="h-3 w-3 rounded bg-[var(--accent)]/12 border border-[var(--accent)]/25" title="< 3h" />
+              <span className="h-3 w-3 rounded bg-[var(--accent)]/25 border border-[var(--accent)]/40" title="3h – 6h" />
+              <span className="h-3 w-3 rounded bg-[var(--accent)]/45 border border-[var(--accent)]/60" title="6h – 7.5h" />
+              <span className="h-3 w-3 rounded bg-[var(--accent)]/65 border border-[var(--accent)]/80" title="7.5h – 9h" />
+              <span className="h-3 w-3 rounded bg-[var(--accent)]/90 border border-[var(--accent)]" title="9h+" />
+              <span>9h+</span>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded border border-amber-500/40 bg-amber-500/20" />
+                Pending
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded border border-sky-500/40 bg-sky-500/20" />
+                Sick Day
+              </span>
+            </div>
           </div>
         </div>
 
@@ -450,25 +486,34 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 <h4 className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
                   Individual Sessions ({selectedSessions.length})
                 </h4>
-                <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {selectedSessions.map((sess) => {
                     const sub = subjectMap.get(sess.subjectId);
                     return (
                       <div
                         key={sess.id}
-                        className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-black/20 px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.05] bg-black/20 px-3 py-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <span className="font-medium text-zinc-300">
-                            {sub?.name ?? 'Subject'}
-                          </span>
-                          {sess.notes && (
-                            <span className="ml-2 text-zinc-500">
-                              — {sess.notes}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: sub?.color ?? '#64748b' }}
+                            />
+                            <span className="font-medium text-slate-200">
+                              {sub?.name ?? 'Subject'}
                             </span>
+                            <span className="font-mono-timer text-[11px] text-slate-400">
+                              {formatTimeRange(sess.startedAt, sess.endedAt)}
+                            </span>
+                          </div>
+                          {sess.notes && (
+                            <div className="mt-0.5 truncate pl-4 text-[11px] text-slate-400">
+                              {sess.notes}
+                            </div>
                           )}
                         </div>
-                        <span className="font-mono-timer ml-2 shrink-0 text-zinc-400">
+                        <span className="font-mono-timer ml-2 shrink-0 font-medium text-slate-300">
                           {formatDurationHM(sess.durationMs)}
                         </span>
                       </div>
@@ -498,6 +543,17 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 ? 'Inspect / Controlled Edit'
                 : 'Open & Submit Report'}
             </button>
+
+            {selectedReport?.status === 'finalized' && (
+              <button
+                onClick={() => onOpenShareCard(selectedReport)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.05] px-3.5 py-2.5 text-xs font-medium text-slate-200 transition hover:bg-white/10"
+                title="Open clean screenshot-ready summary card"
+              >
+                <Camera className="h-3.5 w-3.5 text-[var(--accent)]" />
+                Share Card
+              </button>
+            )}
 
             <button
               onClick={() =>

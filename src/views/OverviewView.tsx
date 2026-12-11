@@ -26,6 +26,7 @@ import {
   formatStudyDateLong,
 } from '../utils/dateBoundary';
 import { getQuoteForStudyDate } from '../utils/quotes';
+import { ShareableReportCard } from '../components/ShareableReportCard';
 
 interface OverviewViewProps {
   currentStudyDate: string;
@@ -45,6 +46,7 @@ interface OverviewViewProps {
   onStopTimer: () => void;
   onEnterFullFocus: () => void;
   onOpenReportModal: (studyDate: string) => void;
+  onOpenShareCard: (report: DailyReport) => void;
   onNavigate: (tab: NavTab) => void;
 }
 
@@ -66,6 +68,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onStopTimer,
   onEnterFullFocus,
   onOpenReportModal,
+  onOpenShareCard,
   onNavigate,
 }) => {
   const quote = useMemo(
@@ -501,6 +504,27 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Whole-Day Finalized Summary Card (Screenshot-Ready) */}
+      {todayReport?.status === 'finalized' && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="font-display text-base font-semibold text-slate-100">
+              Today&apos;s Finalized Study Card
+            </h2>
+            <span className="text-xs text-slate-400">
+              Ready to screenshot &amp; share
+            </span>
+          </div>
+          <ShareableReportCard
+            report={todayReport}
+            subjects={subjects}
+            settings={settings}
+            onOpenScreenshotModal={() => onOpenShareCard(todayReport)}
+            compact
+          />
+        </div>
+      )}
     </div>
   );
 };

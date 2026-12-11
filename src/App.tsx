@@ -11,9 +11,10 @@ import {
 import { AuthGate } from './components/AuthGate';
 import { FocusModeOverlay } from './components/FocusModeOverlay';
 import { ReportModal } from './components/ReportModal';
+import { ShareableReportModal } from './components/ShareableReportCard';
 import { Sidebar } from './components/Sidebar';
 import { useStudyData } from './hooks/useStudyStore';
-import { NavTab } from './types/models';
+import { DailyReport, NavTab } from './types/models';
 import { MILESTONE_DEFINITIONS } from './utils/achievements';
 import { AchievementsView } from './views/AchievementsView';
 import { AnalyticsView } from './views/AnalyticsView';
@@ -53,6 +54,9 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [reportModalDate, setReportModalDate] = useState<string | null>(null);
+  const [shareCardReport, setShareCardReport] = useState<DailyReport | null>(
+    null
+  );
   const [fullFocusOpen, setFullFocusOpen] = useState(false);
   const [unlockedToastIds, setUnlockedToastIds] = useState<string[]>([]);
 
@@ -254,6 +258,7 @@ export function App() {
               onStopTimer={() => actions.stopTimer()}
               onEnterFullFocus={() => setFullFocusOpen(true)}
               onOpenReportModal={(dateStr) => setReportModalDate(dateStr)}
+              onOpenShareCard={(rep) => setShareCardReport(rep)}
               onNavigate={setActiveTab}
             />
           )}
@@ -285,6 +290,7 @@ export function App() {
               dailyReports={dailyReports}
               settings={settings}
               onOpenReportModal={(dateStr) => setReportModalDate(dateStr)}
+              onOpenShareCard={(rep) => setShareCardReport(rep)}
               onToggleSickDay={actions.toggleSickDay}
             />
           )}
@@ -375,7 +381,8 @@ export function App() {
           onStopActiveTimer={() => actions.stopTimer()}
           onSaveReport={actions.saveReport}
           onClose={() => setReportModalDate(null)}
-          onFinalized={(_report, newlyUnlocked) => {
+          onFinalized={(report, newlyUnlocked) => {
+            setShareCardReport(report);
             if (newlyUnlocked.length > 0) {
               setUnlockedToastIds(newlyUnlocked);
             }
@@ -391,6 +398,14 @@ export function App() {
           }}
         />
       )}
+
+      {/* Shareable Screenshot-Ready Daily Report Studio */}
+      <ShareableReportModal
+        report={shareCardReport}
+        subjects={subjects}
+        settings={settings}
+        onClose={() => setShareCardReport(null)}
+      />
 
       {/* Distraction-Free Fullscreen Focus Mode */}
       <FocusModeOverlay

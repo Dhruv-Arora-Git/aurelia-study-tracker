@@ -11,7 +11,11 @@ import {
 } from 'lucide-react';
 import { makeId } from '../db/database';
 import { ActiveTimerState, StudySession, Subject } from '../types/models';
-import { formatDurationHM, formatDurationHMS } from '../utils/dateBoundary';
+import {
+  formatDurationHM,
+  formatDurationHMS,
+  formatTimeRange,
+} from '../utils/dateBoundary';
 
 interface FocusTimerViewProps {
   currentStudyDate: string;
@@ -397,16 +401,8 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
                         <span className="font-medium text-slate-100">
                           {sub?.name ?? 'Subject'}
                         </span>
-                        <span className="font-mono-timer text-xs text-slate-500">
-                          {new Date(sess.startedAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}{' '}
-                          –{' '}
-                          {new Date(sess.endedAt).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
+                        <span className="font-mono-timer text-xs text-slate-400">
+                          {formatTimeRange(sess.startedAt, sess.endedAt)}
                         </span>
                       </div>
                       {sess.notes && (

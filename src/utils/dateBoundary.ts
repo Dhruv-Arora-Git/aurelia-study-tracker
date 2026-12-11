@@ -221,3 +221,18 @@ export function formatHoursDecimal(ms: number, decimals = 1): string {
 export function msToHours(ms: number): number {
   return Math.max(0, ms) / 3600000;
 }
+
+export function formatTime12h(timestampMs: number): string {
+  return new Date(timestampMs)
+    .toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .toLowerCase();
+}
+
+export function formatTimeRange(startedAt: number, endedAt: number): string {
+  return `${formatTime12h(startedAt)} to ${formatTime12h(endedAt)}`;
+}
+
