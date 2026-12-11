@@ -90,7 +90,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-physics',
     name: 'Physics',
-    color: '#7DD3FC', // Bright pastel sky blue
+    color: '#FF7A7A', // Bright pastel coral red
     weeklyTargetMinutes: 600,
     dailyTargetMinutes: 120,
     archived: false,
@@ -99,7 +99,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-mathematics',
     name: 'Mathematics',
-    color: '#86EFAC', // Bright pastel mint green
+    color: '#4ADE80', // Bright pastel mint green
     weeklyTargetMinutes: 600,
     dailyTargetMinutes: 120,
     archived: false,
@@ -108,7 +108,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-english',
     name: 'English',
-    color: '#FDE047', // Bright pastel lemon yellow
+    color: '#FACC15', // Bright pastel canary yellow
     weeklyTargetMinutes: 360,
     dailyTargetMinutes: 60,
     archived: false,
@@ -117,7 +117,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-reasoning',
     name: 'Reasoning',
-    color: '#C4B5FD', // Bright pastel lavender
+    color: '#C084FC', // Bright pastel orchid purple
     weeklyTargetMinutes: 360,
     dailyTargetMinutes: 60,
     archived: false,
@@ -126,7 +126,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-aptitude',
     name: 'Aptitude',
-    color: '#FDBA74', // Bright pastel peach
+    color: '#FB923C', // Bright pastel tangerine orange
     weeklyTargetMinutes: 420,
     dailyTargetMinutes: 90,
     archived: false,
@@ -135,7 +135,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-gk',
     name: 'GK',
-    color: '#F9A8D4', // Bright pastel rose pink
+    color: '#22D3EE', // Bright pastel aqua cyan
     weeklyTargetMinutes: 360,
     dailyTargetMinutes: 60,
     archived: false,
@@ -144,12 +144,12 @@ export const INITIAL_SUBJECTS_SEED: Omit<
 ];
 
 const LEGACY_DEFAULT_SUBJECT_COLORS: Record<string, string[]> = {
-  'sub-physics': ['#38bdf8', '#60a5fa'],
-  'sub-mathematics': ['#2ec486', '#d4af37'],
-  'sub-english': ['#2dd4bf', '#34d399'],
-  'sub-reasoning': ['#a78bfa'],
-  'sub-aptitude': ['#e5a93c', '#f59e0b'],
-  'sub-gk': ['#f472b6'],
+  'sub-physics': ['#38bdf8', '#60a5fa', '#7dd3fc'],
+  'sub-mathematics': ['#2ec486', '#d4af37', '#86efac'],
+  'sub-english': ['#2dd4bf', '#34d399', '#fde047'],
+  'sub-reasoning': ['#a78bfa', '#c4b5fd'],
+  'sub-aptitude': ['#e5a93c', '#f59e0b', '#fdba74'],
+  'sub-gk': ['#f472b6', '#f9a8d4'],
 };
 
 export function createDefaultSettings(now = Date.now()): AppSettings {
