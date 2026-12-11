@@ -38,14 +38,14 @@ import {
 } from '../utils/backupEngine';
 
 const SUBJECT_COLOR_PALETTE = [
-  '#2ec486',
-  '#2dd4bf',
-  '#38bdf8',
-  '#e5a93c',
-  '#a78bfa',
-  '#f472b6',
-  '#fb7185',
-  '#60a5fa',
+  '#7DD3FC', // Sky
+  '#86EFAC', // Mint
+  '#FDE047', // Lemon
+  '#C4B5FD', // Lavender
+  '#FDBA74', // Peach
+  '#F9A8D4', // Rose
+  '#67E8F9', // Cyan
+  '#FCA5A5', // Coral
 ];
 
 interface SettingsViewProps {

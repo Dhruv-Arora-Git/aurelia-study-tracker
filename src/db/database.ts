@@ -90,7 +90,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-physics',
     name: 'Physics',
-    color: '#38bdf8',
+    color: '#7DD3FC', // Bright pastel sky blue
     weeklyTargetMinutes: 600,
     dailyTargetMinutes: 120,
     archived: false,
@@ -99,7 +99,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-mathematics',
     name: 'Mathematics',
-    color: '#2ec486',
+    color: '#86EFAC', // Bright pastel mint green
     weeklyTargetMinutes: 600,
     dailyTargetMinutes: 120,
     archived: false,
@@ -108,7 +108,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-english',
     name: 'English',
-    color: '#2dd4bf',
+    color: '#FDE047', // Bright pastel lemon yellow
     weeklyTargetMinutes: 360,
     dailyTargetMinutes: 60,
     archived: false,
@@ -117,7 +117,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-reasoning',
     name: 'Reasoning',
-    color: '#a78bfa',
+    color: '#C4B5FD', // Bright pastel lavender
     weeklyTargetMinutes: 360,
     dailyTargetMinutes: 60,
     archived: false,
@@ -126,7 +126,7 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-aptitude',
     name: 'Aptitude',
-    color: '#e5a93c',
+    color: '#FDBA74', // Bright pastel peach
     weeklyTargetMinutes: 420,
     dailyTargetMinutes: 90,
     archived: false,
@@ -135,13 +135,22 @@ export const INITIAL_SUBJECTS_SEED: Omit<
   {
     id: 'sub-gk',
     name: 'GK',
-    color: '#f472b6',
+    color: '#F9A8D4', // Bright pastel rose pink
     weeklyTargetMinutes: 360,
     dailyTargetMinutes: 60,
     archived: false,
     sortOrder: 5,
   },
 ];
+
+const LEGACY_DEFAULT_SUBJECT_COLORS: Record<string, string[]> = {
+  'sub-physics': ['#38bdf8', '#60a5fa'],
+  'sub-mathematics': ['#2ec486', '#d4af37'],
+  'sub-english': ['#2dd4bf', '#34d399'],
+  'sub-reasoning': ['#a78bfa'],
+  'sub-aptitude': ['#e5a93c', '#f59e0b'],
+  'sub-gk': ['#f472b6'],
+};
 
 export function createDefaultSettings(now = Date.now()): AppSettings {
   const studyDate = getStudyDateForTimestamp(now, 4);
@@ -514,6 +523,28 @@ export class SupabaseStorageAdapter implements StudyStorageAdapter {
         updatedAt: now,
       }));
       await this.upsertSubjects(userId, subjects);
+    } else {
+      const pastelById = new Map(
+        INITIAL_SUBJECTS_SEED.map((s) => [s.id, s.color])
+      );
+      const migrated: Subject[] = [];
+      subjects = subjects.map((sub) => {
+        const legacyList = LEGACY_DEFAULT_SUBJECT_COLORS[sub.id];
+        const targetColor = pastelById.get(sub.id);
+        if (
+          legacyList &&
+          targetColor &&
+          legacyList.includes(sub.color.toLowerCase())
+        ) {
+          const updated = { ...sub, color: targetColor, updatedAt: now };
+          migrated.push(updated);
+          return updated;
+        }
+        return sub;
+      });
+      if (migrated.length > 0) {
+        await this.upsertSubjects(userId, migrated);
+      }
     }
 
     const rawAchievements = (achRes.data ?? []).map(rowToAchievement);
