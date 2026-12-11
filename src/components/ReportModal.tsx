@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Camera,
   CheckCircle2,
   FileText,
   HeartPulse,
@@ -43,6 +44,7 @@ interface ReportModalProps {
     editReason?: string;
   }) => Promise<{ report: DailyReport; newlyUnlockedMilestones: string[] }>;
   onClose: () => void;
+  onOpenShareCard?: (report: DailyReport) => void;
   onFinalized?: (report: DailyReport, newlyUnlockedIds: string[]) => void;
 }
 
@@ -58,6 +60,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({
   onStopActiveTimer,
   onSaveReport,
   onClose,
+  onOpenShareCard,
   onFinalized,
 }) => {
   const [entries, setEntries] = useState<ReportEntry[]>([]);
@@ -329,13 +332,28 @@ export const ReportModal: React.FC<ReportModalProps> = ({
                   This report is finalized and locked into official cloud analytics & milestones.
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsEditingFinalized(true)}
-                className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10"
-              >
-                Enable Controlled Edit
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {existingReport && onOpenShareCard && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenShareCard(existingReport);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-[var(--accent-hover)]"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    View Shareable Card
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsEditingFinalized(true)}
+                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-white/10"
+                >
+                  Enable Controlled Edit
+                </button>
+              </div>
             </div>
           )}
 

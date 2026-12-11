@@ -381,6 +381,7 @@ export function App() {
           onStopActiveTimer={() => actions.stopTimer()}
           onSaveReport={actions.saveReport}
           onClose={() => setReportModalDate(null)}
+          onOpenShareCard={(rep) => setShareCardReport(rep)}
           onFinalized={(report, newlyUnlocked) => {
             setShareCardReport(report);
             if (newlyUnlocked.length > 0) {
@@ -404,6 +405,7 @@ export function App() {
         report={shareCardReport}
         subjects={subjects}
         settings={settings}
+        onEditReport={(dateStr) => setReportModalDate(dateStr)}
         onClose={() => setShareCardReport(null)}
       />
 

@@ -144,7 +144,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           )}
 
           <button
-            onClick={() => onOpenReportModal(currentStudyDate)}
+            onClick={() => {
+              if (todayReport?.status === 'finalized') {
+                onOpenShareCard(todayReport);
+              } else {
+                onOpenReportModal(currentStudyDate);
+              }
+            }}
             className="inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-sm transition hover:bg-[var(--accent-hover)] active:scale-[0.98]"
           >
             <FileCheck2 className="h-4 w-4" />

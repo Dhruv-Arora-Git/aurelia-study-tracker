@@ -386,6 +386,7 @@ interface ShareableReportModalProps {
   report: DailyReport | null;
   subjects: Subject[];
   settings: AppSettings;
+  onEditReport?: (studyDate: string) => void;
   onClose: () => void;
 }
 
@@ -393,6 +394,7 @@ export const ShareableReportModal: React.FC<ShareableReportModalProps> = ({
   report,
   subjects,
   settings,
+  onEditReport,
   onClose,
 }) => {
   if (!report) return null;
@@ -408,13 +410,27 @@ export const ShareableReportModal: React.FC<ShareableReportModalProps> = ({
       >
         <div className="flex items-center justify-between px-1 text-xs text-slate-400">
           <span>Clean Screenshot Studio · Ready to capture &amp; share</span>
-          <button
-            onClick={onClose}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/10"
-          >
-            <X className="h-3.5 w-3.5" />
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            {onEditReport && (
+              <button
+                onClick={() => {
+                  const d = report.studyDate;
+                  onClose();
+                  onEditReport(d);
+                }}
+                className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-300 hover:bg-white/10"
+              >
+                Edit Report
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1 text-slate-200 hover:bg-white/10"
+            >
+              <X className="h-3.5 w-3.5" />
+              Close
+            </button>
+          </div>
         </div>
 
         <ShareableReportCard
